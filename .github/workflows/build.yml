@@ -1,0 +1,35 @@
+name: ShevaAI build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check server code
+        run: node --check server.js
+      - name: Test that the site starts
+        run: |
+          node server.js &
+          sleep 2
+          curl -fsS http://localhost:3000/ > /dev/null
+          curl -fsS http://localhost:3000/marked.js > /dev/null
+          curl -fsS http://localhost:3000/purify.js > /dev/null
+      - name: Upload ready-to-run app
+        uses: actions/upload-artifact@v7
+        with:
+          name: ShevaAI
+          include-hidden-files: true
+          path: |
+            server.js
+            public
+            start.bat
+            .env.example
+            README.md
