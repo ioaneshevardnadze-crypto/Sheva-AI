@@ -1,0 +1,116 @@
+<!doctype html><html lang="ka"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ShevaAI</title><link rel="icon" href="/logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;600&family=Unbounded:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#15123a;--panel:#201c52;--line:#39337c;--ink:#eef0ff;--sun:#ffc857;--sea:#4fe0d0}
+@media(prefers-color-scheme:light){:root{--bg:#f3f3ff;--panel:#fff;--line:#d8d8f4;--ink:#1a1740;--sea:#08766c}}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;background:var(--bg);color:var(--ink);font:15px/1.7 'Noto Sans Georgian',sans-serif}
+button,select,textarea{font:inherit;color:inherit}
+button,select{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 12px;cursor:pointer}
+:focus-visible{outline:2px solid var(--sea)}
+aside{width:260px;padding:18px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:10px;overflow:auto}
+.logo{font:600 20px Unbounded,sans-serif;display:flex;align-items:center;gap:10px}.logo img{width:34px;height:34px;border-radius:9px;object-fit:cover}.hero .pic{width:150px;height:150px;border-radius:36px;object-fit:cover}
+.chat{display:flex;margin-bottom:4px}.chat button{border-color:transparent;background:none}
+.chat button:first-child{flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat.on{background:var(--panel);border-radius:10px}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+#log{flex:1;overflow:auto;padding:24px max(16px,calc(50% - 400px))}
+.orb{border-radius:50%;flex:none;background:conic-gradient(#ff6b8a,#ffc857,#4fe0d0,#7b6cff,#ff6b8a)}
+.hero{height:100%;display:grid;place-content:center;justify-items:center;text-align:center;gap:12px}
+.hero .orb{width:150px;height:150px;filter:blur(3px);box-shadow:0 0 100px #7b6cffaa;animation:spin 12s linear infinite}
+h1{font:600 clamp(30px,6vw,52px) Unbounded,sans-serif;margin:18px 0 0}
+@keyframes spin{to{transform:rotate(1turn)}}
+.msg{display:flex;gap:12px;margin-bottom:24px}.msg.user{justify-content:flex-end}
+.user .body{background:var(--panel);border:1px solid var(--line);padding:8px 16px;border-radius:18px 18px 4px 18px;white-space:pre-wrap;max-width:85%}
+.msg .orb{width:26px;height:26px}.busy .orb{animation:spin 1s linear infinite}
+.body{min-width:0;overflow-wrap:anywhere}.body>:first-child{margin-top:0}
+pre{position:relative;background:#0d0b27;color:#eef0ff;padding:40px 16px 14px;border-radius:12px;overflow:auto}
+pre button{position:absolute;top:8px;right:8px;background:#2c2769;color:#fff;font-size:12px}
+table{border-collapse:collapse;display:block;overflow:auto}td,th{border:1px solid var(--line);padding:4px 10px}
+a{color:var(--sea)}
+footer{padding:0 max(16px,calc(50% - 400px)) 16px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px}
+textarea{width:100%;background:none;border:0;resize:none;outline:0;max-height:200px;field-sizing:content}
+.bar,#chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#send{margin-left:auto;background:var(--sun);border:0;color:#1a1740;font-weight:600;padding:7px 20px}
+#menu{display:none}
+@media(max-width:700px){aside{position:fixed;inset:0 auto 0 0;background:var(--bg);z-index:2;display:none}aside.open{display:flex}#menu{display:block;align-self:flex-start;margin:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<body>
+<aside id="side"><div class="logo"><img src="/logo.png" alt="" onerror="this.remove()">ShevaAI</div><button id="new">+ ახალი ჩატი</button><div id="list"></div></aside>
+<main><button id="menu" aria-label="მენიუ">☰</button><div id="log"></div>
+<footer><div class="box"><div id="chips"></div><textarea id="in" rows="2" placeholder="მკითხე რამე…" aria-label="შეტყობინება"></textarea>
+<div class="bar"><button id="attach">📎 ფაილი</button><input id="file" type="file" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,.js,.ts,.py,.java,.json,.md,.cs,.cpp,.lua">
+<label><input id="web" type="checkbox"> ვებ-ძებნა</label>
+<select id="effort" aria-label="ფიქრის სიღრმე"><option value="low">სწრაფი</option><option value="medium" selected>დაბალანსებული</option><option value="high">ღრმა</option><option value="max">მაქსიმალური</option></select>
+<button id="send">გაგზავნა</button></div></div></footer></main>
+<script src="/marked.js"></script><script src="/purify.js"></script>
+<script>
+const $=s=>document.querySelector(s),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let chats=[];try{chats=JSON.parse(localStorage.sheva)||[]}catch{}
+let cur=chats[0],files=[],ctrl=null;
+const save=()=>{try{localStorage.sheva=JSON.stringify(chats,(k,v)=>v?.source?.type==='base64'?{type:'text',text:'[ფაილი აღარ არის ხელმისაწვდომი]'}:v)}catch{}};
+function fresh(){cur=chats.find(c=>!c.messages.length);if(!cur){cur={title:'ახალი ჩატი',messages:[]};chats.unshift(cur)}}
+if(!cur)fresh();
+function list(){$('#list').replaceChildren(...chats.map(c=>{
+ const row=el('div','chat'+(c===cur?' on':'')),open=el('button','',c.title),del=el('button','','×');
+ open.onclick=()=>{if(ctrl)return;cur=c;$('#side').classList.remove('open');draw()};
+ del.title='წაშლა';del.onclick=()=>{if(ctrl||!confirm('წავშალო ეს ჩატი?'))return;chats=chats.filter(x=>x!==c);if(c===cur){cur=chats[0];if(!cur)fresh()}save();draw()};
+ row.append(open,del);return row}))}
+function fill(box,m){
+ if(m.role==='user'){box.textContent=[...(m.files||[]).map(f=>'📎 '+f.name),m.text].filter(Boolean).join('\n');return}
+ box.innerHTML=DOMPurify.sanitize(marked.parse(m.content),{FORBID_TAGS:['img','style','form']});
+ box.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener'});
+ box.querySelectorAll('pre').forEach(p=>{const code=p.textContent,b=el('button','','კოპირება');b.onclick=()=>navigator.clipboard.writeText(code).then(()=>b.textContent='დაკოპირდა');p.append(b)});
+ if(m.sources?.length){const d=el('p','','წყაროები: ');m.sources.forEach(s=>{const a=el('a','',s.title||s.url);if(/^https?:/.test(s.url))a.href=s.url;a.target='_blank';a.rel='noopener';d.append(a,el('br'))});box.append(d)}}
+function bubble(m){const row=el('div','msg '+m.role),box=el('div','body');if(m.role==='assistant')row.append(el('div','orb'));fill(box,m);row.append(box);$('#log').append(row);return[row,box]}
+function draw(){list();const log=$('#log');log.replaceChildren();
+ if(!cur.messages.length){const h=el('div','hero');const pic=el('img','pic');pic.alt='';pic.onerror=()=>pic.replaceWith(el('div','orb'));pic.src='/logo.png';h.append(pic,el('h1','','ShevaAI'),el('div','','კოდი, ტექსტი, დიზაინი, ანალიზი. რით დაგეხმარო?'));log.append(h)}
+ else cur.messages.forEach(bubble);log.scrollTop=log.scrollHeight}
+function chips(){$('#chips').replaceChildren(...files.map((f,i)=>{const b=el('button','',f.name+' ×');b.onclick=()=>{files.splice(i,1);chips()};return b}))}
+async function send(){
+ if(ctrl){ctrl.abort();return}
+ const text=$('#in').value.trim();if(!text&&!files.length)return;
+ const chat=cur;if(!chat.messages.length)chat.title=(text||files[0].name).slice(0,40);
+ chat.messages.push({role:'user',text,files});
+ const messages=chat.messages.map(m=>m.role==='assistant'?{role:m.role,content:m.content}:{role:'user',content:m.files?.length?[...m.files.map(f=>f.block),{type:'text',text:m.text||'გაანალიზე ფაილი'}]:m.text});
+ $('#in').value='';files=[];chips();save();draw();
+ const reply={role:'assistant',content:'',sources:[]},[row,box]=bubble(reply),log=$('#log');
+ row.classList.add('busy');box.textContent='ვფიქრობ…';log.scrollTop=log.scrollHeight;
+ ctrl=new AbortController();$('#send').textContent='გაჩერება';
+ let note='',refused=false,frame=0,finished=false;
+ try{
+  const headers={'content-type':'application/json'};
+  if(localStorage.shevaKey)headers.authorization='Bearer '+localStorage.shevaKey;
+  const r=await fetch('/v1/chat',{method:'POST',headers,signal:ctrl.signal,body:JSON.stringify({messages,effort:$('#effort').value,web_search:$('#web').checked})});
+  if(r.status===401){const k=prompt('ShevaAI-ს წვდომის გასაღები:');if(k)localStorage.shevaKey=k}
+  if(!r.ok)throw new Error((await r.json()).error);
+  const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+  for(;;){const{value,done}=await reader.read();if(done)break;buf+=value;const parts=buf.split('\n\n');buf=parts.pop();
+   for(const p of parts){const e=JSON.parse(p.slice(6));
+    if(e.error)throw new Error(e.error);
+    if(e.text)reply.content+=e.text;
+    if(e.source&&!reply.sources.some(s=>s.url===e.source.url))reply.sources.push(e.source);
+    if('done' in e){finished=true;refused=e.done==='refusal';if(refused)note='ShevaAI ამ მოთხოვნას ვერ შეასრულებს.';if(e.done==='max_tokens')note='პასუხმა სიგრძის ლიმიტს მიაღწია. დაწერე „გააგრძელე“.'}}
+   if(!frame&&reply.content)frame=requestAnimationFrame(()=>{frame=0;const stick=log.scrollHeight-log.scrollTop-log.clientHeight<80;fill(box,reply);if(stick)log.scrollTop=log.scrollHeight})}
+  if(!finished)note='კავშირი გაწყდა, პასუხი შეიძლება არასრული იყოს.';
+ }catch(e){note=e.name==='AbortError'?'გაჩერებულია.':'შეცდომა: '+e.message}
+ cancelAnimationFrame(frame);row.classList.remove('busy');fill(box,reply);
+ if(note)box.append(el('p','',note));
+ if(reply.content&&!refused)chat.messages.push(reply);
+ else{const u=chat.messages.pop();$('#in').value=u.text;files=u.files;chips()}
+ ctrl=null;$('#send').textContent='გაგზავნა';save();list()}
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+$('#attach').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{for(const f of e.target.files){
+ const img=/^image\/(png|jpeg|gif|webp)$/.test(f.type),pdf=f.type==='application/pdf';
+ if(f.size>(img?5e6:pdf?20e6:1e6)){alert(f.name+': ფაილი ძალიან დიდია');continue}
+ files.push({name:f.name,block:img||pdf?{type:img?'image':'document',source:{type:'base64',media_type:f.type,data:await b64(f)}}:{type:'text',text:`ფაილი ${f.name}:\n${await f.text()}`}})}
+ e.target.value='';chips()};
+$('#send').onclick=send;
+$('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!ctrl)send()}};
+$('#new').onclick=()=>{if(ctrl)return;fresh();$('#side').classList.remove('open');draw()};
+$('#menu').onclick=()=>$('#side').classList.toggle('open');
+draw();
+</script>
